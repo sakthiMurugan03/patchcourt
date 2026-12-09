@@ -1,0 +1,392 @@
+# PatchCourt bundled Semgrep ruleset — a multi-language, taint-aware
+# detection engine.  It is intentionally offline: `semgrep scan` requires an
+# explicit config, and the sandbox runs with `--network none`, so shipping a
+# local ruleset keeps scanning deterministic and reproducible.
+#
+# Override from either side:
+#   * host    — PATCHCOURT_SEMGREP_CONFIG
+#   * sandbox — SEMGREP_CONFIG (injected by patchcourt.sandbox.runner)
+#
+# Rule ids are namespaced `patchcourt-*` so they never collide with a
+# SonarQube / registry ruleset when both are loaded.
+rules:
+  # ── Secrets & credentials (language-agnostic) ─────────────────────────────
+  - id: patchcourt-hardcoded-secret
+    languages: [generic]
+    severity: ERROR
+    message: Possible hardcoded credential / API token.
+    metadata: {category: security, cwe: "CWE-798"}
+    pattern-regex: |-
+      (?i)(api[_-]?key|secret|token|password|passwd|pwd)["']?\s*[:=]\s*["'][^"']{8,}["']
+
+  - id: patchcourt-aws-access-key
+    languages: [generic]
+    severity: ERROR
+    message: Possible hardcoded AWS access key id.
+    metadata: {category: security, cwe: "CWE-798"}
+    pattern-regex: |-
+      (A3T[A-Z0-9]|AKIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA|ASIA)[A-Z0-9]{16}
+
+  - id: patchcourt-private-key-material
+    languages: [generic]
+    severity: ERROR
+    message: Private key material committed to the repository.
+    metadata: {category: security, cwe: "CWE-321"}
+    pattern-regex: |-
+      -----BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----
+
+  - id: patchcourt-json-web-token
+    languages: [generic]
+    severity: WARNING
+    message: Possible hardcoded JSON Web Token.
+    metadata: {category: security, cwe: "CWE-798"}
+    pattern-regex: |-
+      eyJ[A-Za-z0-9_=-]+\.eyJ[A-Za-z0-9_=-]+\.[A-Za-z0-9_.+/=-]+
+
+  # ── Python — injection & dangerous APIs ───────────────────────────────────
+  - id: patchcourt-python-subprocess-shell-true
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Command is executed with shell=True; attacker-influenced input becomes a
+      command-injection sink. Prefer an argv list with shell=False.
+    metadata: {category: security, cwe: "CWE-78", technology: [python]}
+    pattern: subprocess.$FN(..., shell=True, ...)
+
+  - id: patchcourt-python-os-command
+    languages: [python]
+    severity: ERROR
+    message: os.system / os.popen run a shell command and are command-injection sinks.
+    metadata: {category: security, cwe: "CWE-78", technology: [python]}
+    pattern-either:
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+
+  - id: patchcourt-python-dynamic-exec
+    languages: [python]
+    severity: ERROR
+    message: eval/exec of dynamic input enables arbitrary code execution.
+    metadata: {category: security, cwe: "CWE-95", technology: [python]}
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+
+  - id: patchcourt-python-sql-string-concat
+    languages: [python]
+    severity: ERROR
+    message: >-
+      SQL built by string concatenation/formatting is a SQL-injection sink; use
+      parameterised queries.
+    metadata: {category: security, cwe: "CWE-89", technology: [python]}
+    pattern-either:
+      - pattern: $CUR.execute($A + $B, ...)
+      - pattern: $CUR.execute($A % $B, ...)
+      - pattern: $CUR.execute($A.format(...), ...)
+      - pattern: $CUR.execute(f"...", ...)
+      - pattern: $CUR.executemany($A + $B, ...)
+      - pattern: $CUR.execute($A + $B)
+
+  - id: patchcourt-python-flask-template-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Rendering a dynamically-built template enables server-side template
+      injection (SSTI).
+    metadata: {category: security, cwe: "CWE-1336", technology: [python]}
+    pattern: render_template_string(...)
+
+  - id: patchcourt-python-unsafe-deserialization
+    languages: [python]
+    severity: ERROR
+    message: Deserialising untrusted data with pickle/yaml/marshal can lead to code execution.
+    metadata: {category: security, cwe: "CWE-502", technology: [python]}
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: dill.loads(...)
+      - pattern: marshal.loads(...)
+      - pattern: yaml.load(...)
+
+  - id: patchcourt-python-insecure-tempfile
+    languages: [python]
+    severity: WARNING
+    message: tempfile.mktemp is race-prone; use NamedTemporaryFile or mkstemp.
+    metadata: {category: security, cwe: "CWE-377", technology: [python]}
+    pattern: tempfile.mktemp(...)
+
+  - id: patchcourt-python-weak-hash
+    languages: [python]
+    severity: WARNING
+    message: MD5/SHA-1 are not collision-resistant; use SHA-256+ for security.
+    metadata: {category: security, cwe: "CWE-328", technology: [python]}
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+      - pattern: hashlib.new("md5", ...)
+      - pattern: hashlib.new("sha1", ...)
+
+  - id: patchcourt-python-requests-no-verify
+    languages: [python]
+    severity: WARNING
+    message: TLS certificate verification is disabled (verify=False).
+    metadata: {category: security, cwe: "CWE-295", technology: [python]}
+    pattern: requests.$FN(..., verify=False, ...)
+
+  - id: patchcourt-python-flask-debug
+    languages: [python]
+    severity: WARNING
+    message: Flask debug mode exposes the Werkzeug debugger; never enable in production.
+    metadata: {category: security, cwe: "CWE-489", technology: [python]}
+    pattern: $APP.run(..., debug=True, ...)
+
+  # ── Java — injection & dangerous APIs ─────────────────────────────────────
+  - id: patchcourt-java-sql-string-concat
+    languages: [java]
+    severity: ERROR
+    message: SQL built by string concatenation is a SQL-injection sink; use PreparedStatement parameters.
+    metadata: {category: security, cwe: "CWE-89", technology: [java]}
+    pattern-either:
+      - pattern: $STMT.executeQuery("..." + $X)
+      - pattern: $STMT.execute("..." + $X)
+      - pattern: $STMT.executeUpdate("..." + $X)
+
+  - id: patchcourt-java-runtime-exec
+    languages: [java]
+    severity: ERROR
+    message: Runtime.exec executes an OS command; avoid with untrusted input.
+    metadata: {category: security, cwe: "CWE-78", technology: [java]}
+    pattern: Runtime.getRuntime().exec(...)
+
+  - id: patchcourt-java-unsafe-deserialization
+    languages: [java]
+    severity: ERROR
+    message: readObject on untrusted bytes enables gadget-chain code execution.
+    metadata: {category: security, cwe: "CWE-502", technology: [java]}
+    pattern: $OIS.readObject()
+
+  - id: patchcourt-java-weak-hash
+    languages: [java]
+    severity: WARNING
+    message: MD5/SHA-1 are not collision-resistant; use SHA-256+.
+    metadata: {category: security, cwe: "CWE-328", technology: [java]}
+    pattern-either:
+      - pattern: MessageDigest.getInstance("MD5")
+      - pattern: MessageDigest.getInstance("SHA-1")
+      - pattern: MessageDigest.getInstance("SHA1")
+
+  # ── JavaScript / TypeScript — injection & XSS ─────────────────────────────
+  - id: patchcourt-javascript-command-exec
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: child_process exec runs a shell; prefer execFile/spawn without a shell.
+    metadata: {category: security, cwe: "CWE-78", technology: [javascript, typescript]}
+    pattern-either:
+      - pattern: child_process.exec(...)
+      - pattern: child_process.execSync(...)
+
+  - id: patchcourt-javascript-dynamic-exec
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: eval / new Function execute arbitrary code.
+    metadata: {category: security, cwe: "CWE-95", technology: [javascript, typescript]}
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+
+  - id: patchcourt-javascript-innerhtml
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Assigning to innerHTML can introduce DOM-based XSS.
+    metadata: {category: security, cwe: "CWE-79", technology: [javascript, typescript]}
+    pattern: $EL.innerHTML = ...
+
+  - id: patchcourt-javascript-document-write
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: document.write with dynamic data can introduce XSS.
+    metadata: {category: security, cwe: "CWE-79", technology: [javascript, typescript]}
+    pattern: document.write(...)
+
+  - id: patchcourt-javascript-react-dangerous-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: dangerouslySetInnerHTML bypasses React's XSS protections.
+    metadata: {category: security, cwe: "CWE-79", technology: [javascript, typescript]}
+    pattern-regex: |-
+      dangerouslySetInnerHTML
+
+  - id: patchcourt-javascript-weak-hash
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: MD5/SHA-1 are not collision-resistant; use SHA-256+.
+    metadata: {category: security, cwe: "CWE-328", technology: [javascript, typescript]}
+    pattern-either:
+      - pattern: $C.createHash("md5")
+      - pattern: $C.createHash("sha1")
+
+  # ── Go ────────────────────────────────────────────────────────────────────
+  - id: patchcourt-go-shell-exec
+    languages: [go]
+    severity: ERROR
+    message: exec.Command through a shell (sh -c) is a command-injection sink.
+    metadata: {category: security, cwe: "CWE-78", technology: [go]}
+    pattern-either:
+      - pattern: exec.Command("sh", "-c", ...)
+      - pattern: exec.Command("bash", "-c", ...)
+      - pattern: exec.Command("/bin/sh", "-c", ...)
+      - pattern: exec.Command("/bin/bash", "-c", ...)
+
+  - id: patchcourt-go-sql-format
+    languages: [go]
+    severity: ERROR
+    message: SQL built with fmt.Sprintf is a SQL-injection sink; use parameterised queries.
+    metadata: {category: security, cwe: "CWE-89", technology: [go]}
+    pattern-either:
+      - pattern: $DB.Query(fmt.Sprintf(...))
+      - pattern: $DB.QueryRow(fmt.Sprintf(...))
+      - pattern: $DB.Exec(fmt.Sprintf(...))
+
+  # ── PHP ───────────────────────────────────────────────────────────────────
+  - id: patchcourt-php-command-exec
+    languages: [php]
+    severity: ERROR
+    message: system/exec/shell_exec/passthru run OS commands; avoid with untrusted input.
+    metadata: {category: security, cwe: "CWE-78", technology: [php]}
+    pattern-either:
+      - pattern: system(...)
+      - pattern: exec(...)
+      - pattern: shell_exec(...)
+      - pattern: passthru(...)
+      - pattern: proc_open(...)
+
+  - id: patchcourt-php-eval
+    languages: [php]
+    severity: ERROR
+    message: eval executes arbitrary PHP; avoid with dynamic data.
+    metadata: {category: security, cwe: "CWE-95", technology: [php]}
+    pattern: eval(...)
+
+  - id: patchcourt-php-weak-hash
+    languages: [php]
+    severity: WARNING
+    message: md5/sha1 are not collision-resistant; use password_hash / SHA-256+.
+    metadata: {category: security, cwe: "CWE-328", technology: [php]}
+    pattern-either:
+      - pattern: md5(...)
+      - pattern: sha1(...)
+
+  # ── Ruby ──────────────────────────────────────────────────────────────────
+  - id: patchcourt-ruby-eval
+    languages: [ruby]
+    severity: ERROR
+    message: eval executes arbitrary Ruby; avoid with dynamic data.
+    metadata: {category: security, cwe: "CWE-95", technology: [ruby]}
+    pattern: eval(...)
+
+  - id: patchcourt-ruby-unsafe-deserialization
+    languages: [ruby]
+    severity: ERROR
+    message: YAML.load / Marshal.load on untrusted data can lead to code execution.
+    metadata: {category: security, cwe: "CWE-502", technology: [ruby]}
+    pattern-either:
+      - pattern: YAML.load(...)
+      - pattern: Marshal.load(...)
+
+  # ── C# ────────────────────────────────────────────────────────────────────
+  - id: patchcourt-csharp-sql-string-concat
+    languages: [csharp]
+    severity: ERROR
+    message: SQL built by string concatenation is a SQL-injection sink; use parameters.
+    metadata: {category: security, cwe: "CWE-89", technology: [csharp]}
+    pattern-either:
+      - pattern: $CMD.CommandText = "..." + $X
+      - pattern: new SqlCommand("..." + $X, ...)
+
+  - id: patchcourt-csharp-binaryformatter
+    languages: [csharp]
+    severity: ERROR
+    message: BinaryFormatter deserialisation is unsafe on untrusted data.
+    metadata: {category: security, cwe: "CWE-502", technology: [csharp]}
+    pattern: new BinaryFormatter(...)
+
+  - id: patchcourt-csharp-weak-hash
+    languages: [csharp]
+    severity: WARNING
+    message: MD5/SHA-1 are not collision-resistant; use SHA-256+.
+    metadata: {category: security, cwe: "CWE-328", technology: [csharp]}
+    pattern-either:
+      - pattern: MD5.Create(...)
+      - pattern: SHA1.Create(...)
+
+  # ── Taint mode — data flow across statements ──────────────────────────────
+  # These catch inter-statement flows that single-pattern rules miss, which is
+  # where naive scanners (and SonarQube's default profile) tend to be weakest.
+  - id: patchcourt-python-taint-command-injection
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: Untrusted request/input data flows into a command-execution sink without sanitisation.
+    metadata: {category: security, cwe: "CWE-78", technology: [python]}
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.form.get(...)
+      - pattern: request.get_json(...)
+      - pattern: input(...)
+      - pattern: sys.argv[...]
+    pattern-sinks:
+      - pattern: subprocess.$FN(...)
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+      - pattern: eval(...)
+      - pattern: exec(...)
+    pattern-sanitizers:
+      - pattern: shlex.quote(...)
+      - pattern: shlex.split(...)
+
+  - id: patchcourt-python-taint-sql-injection
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: Untrusted input flows into a SQL query without parameterisation.
+    metadata: {category: security, cwe: "CWE-89", technology: [python]}
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.form.get(...)
+      - pattern: request.values.get(...)
+      - pattern: input(...)
+    pattern-sinks:
+      - pattern: $CUR.execute(...)
+      - pattern: $CUR.executemany(...)
+    pattern-sanitizers:
+      - pattern: int(...)
+
+  - id: patchcourt-javascript-taint-injection
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Untrusted request data flows into a command / query / eval sink.
+    metadata: {category: security, cwe: "CWE-78", technology: [javascript, typescript]}
+    pattern-sources:
+      - pattern: req.query.$X
+      - pattern: req.body.$X
+      - pattern: req.params.$X
+    pattern-sinks:
+      - pattern: child_process.exec(...)
+      - pattern: child_process.execSync(...)
+      - pattern: eval(...)
+      - pattern: $DB.query(...)
+
+  - id: patchcourt-java-taint-sql-injection
+    mode: taint
+    languages: [java]
+    severity: ERROR
+    message: Untrusted request parameter flows into a SQL statement without parameterisation.
+    metadata: {category: security, cwe: "CWE-89", technology: [java]}
+    pattern-sources:
+      - pattern: $REQ.getParameter(...)
+      - pattern: $REQ.getHeader(...)
+    pattern-sinks:
+      - pattern: $STMT.executeQuery(...)
+      - pattern: $STMT.execute(...)
+      - pattern: $STMT.executeUpdate(...)
+      - pattern: Runtime.getRuntime().exec(...)

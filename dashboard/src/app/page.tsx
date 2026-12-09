@@ -7,9 +7,16 @@ import { Button } from "@/components/ui/button";
 import { AuditView } from "@/components/audit-view";
 import { DebateTranscript } from "@/components/debate-transcript";
 import { EvidencePanel } from "@/components/evidence-panel";
+import { PipelineTracePanel } from "@/components/pipeline-trace";
 import { ReportForm } from "@/components/report-form";
 import { TierLegend } from "@/components/tier-legend";
 import { VerdictBanner } from "@/components/verdict-banner";
+import { MergeGatePanel } from "@/components/merge-gate-panel";
+import { RemediationPanel } from "@/components/remediation-panel";
+import { RunManifestPanel } from "@/components/run-manifest";
+import { ScoreExplainPanel } from "@/components/score-explain";
+import { ReviewPacketPanel } from "@/components/review-packet";
+import { ChangeImpactPanel } from "@/components/change-impact";
 import { runDemo, submitReview } from "@/lib/api";
 import type { Report } from "@/lib/types";
 import { cn } from "cn";
@@ -100,7 +107,7 @@ export default function Page() {
         <div className="flex flex-col gap-6">
           {localPhase !== "done" && (
             <ReportForm
-              onReview={(u) => load(() => submitReview(u))}
+              onReview={(u, mode) => load(() => submitReview(u, mode))}
               onDemo={() => load(runDemo)}
               busy={localPhase === "loading"}
             />
@@ -198,6 +205,13 @@ function OverviewContent({ report, onNewReview }: { report: Report; onNewReview:
       <KPIRow report={report} />
       <ChartsRow report={report} />
       <VerdictBanner report={report} />
+      <MergeGatePanel report={report} />
+      <RemediationPanel report={report} />
+      <ChangeImpactPanel report={report} />
+      <ScoreExplainPanel report={report} />
+      <ReviewPacketPanel report={report} />
+      <RunManifestPanel report={report} />
+      <PipelineTracePanel report={report} />
       <EvidencePanel claims={report.claims} />
       <DebateTranscript debates={report.debate_transcripts} />
       <AuditView report={report} />

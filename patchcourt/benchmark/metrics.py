@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 ACTIONABLE_STATUS = "SUPPORTED"
-DISMISSED_STATUSES = ("CONTRADICTED", "OUT_OF_SCOPE")
+# Non-actionable outcomes. "FILTERED" is emitted by the head-to-head harness for
+# scanner findings excluded by a severity gate; it counts as a dismissal just
+# like PatchCourt's own CONTRADICTED/OUT_OF_SCOPE verdicts.
+DISMISSED_STATUSES = ("CONTRADICTED", "OUT_OF_SCOPE", "FILTERED")
 
 
 def classify_failure(predicted: str, expected: str, defect: bool) -> str | None:

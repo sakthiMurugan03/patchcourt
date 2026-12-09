@@ -40,8 +40,14 @@ def scan_dirs() -> list[str]:
 def main() -> int:
     findings: list[dict] = []
 
-    # semgrep
-    out, _ = _run(["semgrep", "scan", "--quiet", "--json", "/workspace"], "/workspace")
+    # semgrep — an explicit --config is mandatory. The host runner stages the
+    # bundled offline ruleset into the workspace and passes its path via
+    # SEMGREP_CONFIG; fall back to the registry 'auto' ruleset when unset.
+    semgrep_config = os.getenv("SEMGREP_CONFIG", "auto")
+    out, _ = _run(
+        ["semgrep", "scan", "--quiet", "--json", "--config", semgrep_config, "/workspace"],
+        "/workspace",
+    )
     try:
         for r in json.loads(out or b"{}").get("results", []):
             findings.append(

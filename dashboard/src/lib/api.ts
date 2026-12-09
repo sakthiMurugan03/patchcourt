@@ -1,4 +1,4 @@
-import type { BaselineReport, Report, SonarHealth, SonarQualityGate, SonarMeasures, SonarIssuesResponse } from "./types";
+import type { BaselineReport, HeadToHeadReport, Report, SonarHealth, SonarQualityGate, SonarMeasures, SonarIssuesResponse } from "./types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
 
@@ -52,8 +52,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return (await res.json()) as T;
 }
 
-export function submitReview(prUrl: string): Promise<Report> {
-  return request<Report>("POST", "/api/review", { pr_url: prUrl });
+export function submitReview(prUrl: string, reviewMode: string = "standard"): Promise<Report> {
+  return request<Report>("POST", "/api/review", { pr_url: prUrl, review_mode: reviewMode });
 }
 
 export function runDemo(): Promise<Report> {
@@ -113,4 +113,32 @@ export async function getSonarIssues(page: number = 1, pageSize: number = 20, se
   if (types) params.set("types", types);
   const res = await fetch(`${API_BASE}/api/sonar/issues?${params.toString()}`);
   return (await res.json()) as SonarIssuesResponse;
+}
+
+export async function getHeadToHeadLatest(): Promise<HeadToHeadReport | null> {
+  const res = await fetch(`${API_BASE}/api/benchmark/head-to-head/latest`);
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    let category = "unknown";
+    let message = `HTTP ${res.status}`;
+    try {
+      const data = await res.json();
+      if (data && typeof data === "object") {
+        if (typeof data.detail === "string") {
+          message = data.detail;
+        } else if (data.detail && typeof data.detail === "object") {
+          category = data.detail.category || "unknown";
+          message = data.detail.message || `HTTP ${res.status}`;
+        }
+      }
+    } catch {}
+    const err = new Error(message) as Error & { category?: string };
+    err.category = category;
+    throw err;
+  }
+  return (await res.json()) as HeadToHeadReport;
+}
+
+export function runHeadToHead(): Promise<HeadToHeadReport> {
+  return request<HeadToHeadReport>("POST", "/api/benchmark/head-to-head/run");
 }

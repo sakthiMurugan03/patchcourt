@@ -87,6 +87,35 @@ def _baseline(pr_url: str, demo: bool = False, quiet: bool = False) -> None:
     print(f"\tJSON           : {json_path}")
 
 
+def _head_to_head(quiet: bool = False) -> dict:
+    from patchcourt.benchmark import run_head_to_head
+
+    result = run_head_to_head()
+    sq = result["models"]["sonarqube"]["metrics"]
+    pc = result["models"]["patchcourt"]["metrics"]
+    print("\nPATCHCOURT vs SONARQUBE  —  head-to-head")
+    print(f"\tCases                : {result['dataset']['cases']}")
+    print(f"\t{'':20} {'SonarQube':>10} {'PatchCourt':>12}")
+    for label, key in (
+        ("Precision", "precision"),
+        ("Recall", "recall"),
+        ("F1", "f1"),
+        ("False-positive rate", "false_positive_rate"),
+        ("Status accuracy", "status_accuracy"),
+    ):
+        print(f"\t{label:<20} {sq[key]:>10.2f} {pc[key]:>12.2f}")
+    o = result["outcomes"]
+    print(f"\tSuppressed FPs       : {o['suppressed_false_positive']}")
+    print(f"\tMissed defects       : {o['missed_defect']}")
+    print(f"\t{result['headline']}")
+    if not quiet:
+        import json
+
+        print("\n--- full head-to-head ---")
+        print(json.dumps(result, indent=2))
+    return result
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="patchcourt", description="Evidence-tiered AI PR review")
     sub = p.add_subparsers(dest="command", required=True)
@@ -111,11 +140,17 @@ def main(argv: list[str] | None = None) -> None:
     benchmark.add_argument("--quiet", action="store_true", help="omit the full JSON report")
     benchmark.set_defaults(fn=_benchmark)
 
+    head_to_head = sub.add_parser(
+        "head-to-head", help="Score PatchCourt against SonarQube on the labeled cases (offline)"
+    )
+    head_to_head.add_argument("--quiet", action="store_true", help="omit the full JSON report")
+    head_to_head.set_defaults(fn=_head_to_head)
+
     args = p.parse_args(argv)
     if args.command == "review" and not args.demo and not args.pr_url:
         p.error("review requires either a <pr_url> or --demo")
     quiet = getattr(args, "quiet", False)
-    if args.command == "benchmark":
+    if args.command in ("benchmark", "head-to-head"):
         args.fn(quiet)
         return
     demo = getattr(args, "demo", False)

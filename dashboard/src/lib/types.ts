@@ -38,6 +38,70 @@ export type Debate = {
 
 export type Verdict = "MERGE" | "NEEDS_REVIEW" | "BLOCK";
 
+export type PipelineTraceNode = {
+  node: string;
+  status: "ok" | "error" | string;
+  seconds: number;
+  output_counts?: Record<string, unknown>;
+  details?: Record<string, unknown>;
+  error?: string | null;
+};
+
+export type FindingAssessment = {
+  tool: string;
+  file: string;
+  line: number;
+  rule: string;
+  message: string;
+  severity: number;
+  category: string;
+  status: string;
+  rationale: string;
+  corroborated: boolean;
+  corroborating_tools: string[];
+  contextual_priority: string;
+  contextual_action: string;
+  fp_fn_root_cause?: string;
+  fp_fn_explanation?: string;
+  fault_correlation?: string;
+  qa_verdict?: string;
+  qa_note?: string;
+  code_snippet?: string;
+  introduced_by_pr?: boolean;
+  pre_existing?: boolean;
+  policies?: Array<{ id: string; title: string; source: string; excerpt: string }>;
+  evidence?: Evidence[];
+};
+
+export type MergeGate = {
+  decision?: "ALLOW" | "REQUIRE_HUMAN_REVIEW" | "BLOCK" | string;
+  verdict?: string;
+  score?: number;
+  summary?: Record<string, number>;
+  checks?: Array<{ id: string; name: string; passed: boolean; detail: string }>;
+  reasons?: Array<{ code: string; severity: string; detail: string }>;
+  blocking_items?: Array<Record<string, unknown>>;
+};
+
+export type RemediationItem = {
+  priority: "P0" | "P1" | "P2" | string;
+  status: string;
+  severity: number;
+  severity_label?: string;
+  file: string;
+  line: number;
+  rule?: string;
+  tool?: string;
+  category?: string;
+  problem: string;
+  why?: string;
+  recommended_action?: string;
+  evidence_tiers?: number[];
+  corroborated?: boolean;
+  introduced_by_pr?: boolean;
+  pre_existing?: boolean;
+};
+
 export type Report = {
   pr_url: string;
   overall_score: number;
@@ -45,27 +109,21 @@ export type Report = {
   files: FileReport[];
   claims: Claim[];
   debate_transcripts: Debate[];
-  finding_assessments?: Array<{
-    tool: string;
+  finding_assessments?: FindingAssessment[];
+  correlations?: Array<{
     file: string;
     line: number;
-    rule: string;
-    message: string;
-    severity: number;
-    category: string;
-    status: string;
-    rationale: string;
-    corroborated: boolean;
-    corroborating_tools: string[];
-    contextual_priority: string;
-    contextual_action: string;
-    fp_fn_root_cause?: string;
-    fp_fn_explanation?: string;
-    fault_correlation?: string;
-    qa_verdict?: string;
-    qa_note?: string;
+    tools: string[];
+    relationship: string;
+    severity_range: number[];
+    disputed: boolean;
   }>;
+  contextual_summary?: ContextualSummary;
   baseline_report?: BaselineReport | null;
+  pipeline_trace?: PipelineTraceNode[];
+  run_manifest?: Record<string, unknown>;
+  merge_gate?: MergeGate;
+  remediations?: RemediationItem[];
 };
 
 export const VERDICT_META = {
@@ -266,4 +324,57 @@ export type SonarIssuesResponse = {
 export type SonarHealth = {
   available: boolean;
   error?: string;
+};
+
+export type HeadToHeadMetrics = {
+  total_cases: number;
+  status_accuracy: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  false_positive_rate: number;
+  incorrect_dismissals: number;
+  confusion_matrix: { tp: number; fp: number; fn: number; tn: number };
+  failures: number;
+};
+
+export type HeadToHeadModel = {
+  key: string;
+  name: string;
+  description: string;
+  metrics: HeadToHeadMetrics;
+};
+
+export type HeadToHeadCase = {
+  id: string;
+  title: string;
+  tool: string;
+  defect: boolean;
+  expected_status: string;
+  sonarqube: { actionable: boolean; correct: boolean };
+  patchcourt: { status: string; actionable: boolean; correct: boolean };
+  outcome:
+    | "confirmed_defect"
+    | "suppressed_false_positive"
+    | "surfaced_false_positive"
+    | "missed_defect"
+    | "agree"
+    | string;
+};
+
+export type HeadToHeadReport = {
+  generated_at: string;
+  dataset: { name: string; cases: number; severity_gate: number | null };
+  models: { sonarqube: HeadToHeadModel; patchcourt: HeadToHeadModel };
+  delta: { precision: number; recall: number; f1: number; false_positive_rate: number; status_accuracy: number };
+  winner: Record<string, "patchcourt" | "sonarqube" | "tie">;
+  patchcourt_better: Record<string, boolean>;
+  outcomes: {
+    confirmed_defect: number;
+    suppressed_false_positive: number;
+    surfaced_false_positive: number;
+    missed_defect: number;
+  };
+  headline: string;
+  cases: HeadToHeadCase[];
 };

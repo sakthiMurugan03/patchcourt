@@ -14,16 +14,20 @@ import {
   Activity,
   Settings,
   GitCompare,
+  Swords,
+  Workflow,
 } from "lucide-react";
 import { cn } from "cn";
 
 const NAV_ITEMS = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
+  { href: "/pipeline", label: "Pipeline Internals", icon: Workflow },
   { href: "/evidence", label: "Evidence", icon: SearchCheck },
   { href: "/debate", label: "Debate", icon: MessageSquare },
   { href: "/baseline", label: "SonarQube Baseline", icon: BarChart2 },
   { href: "/sonar-live", label: "SonarQube Live", icon: Activity },
   { href: "/comparison", label: "Comparison", icon: GitCompare },
+  { href: "/head-to-head", label: "Head-to-Head", icon: Swords },
   { href: "/history", label: "History", icon: History },
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;

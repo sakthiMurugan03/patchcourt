@@ -545,7 +545,10 @@ export default function ComparisonPage() {
 
         {/* Finding-by-finding */}
         <div>
-          <h2 className="text-base font-semibold mb-3">Finding-by-Finding Adjudication</h2>
+          <h2 className="text-base font-semibold mb-1">Finding-by-Finding Adjudication</h2>
+          <p className="text-xs text-muted-foreground mb-3">
+            Each row pairs a finding from the <span className="font-medium text-blue-300">SonarQube</span> baseline scanner with PatchCourt&apos;s <span className="font-medium text-teal-300">agent</span> adjudication of that same finding.
+          </p>
           <div className="space-y-3">
             {findings.map((row, i) => {
               const sonar = row.sonar;
@@ -555,6 +558,7 @@ export default function ComparisonPage() {
                 <div key={i} className={`border-l-4 rounded-r-lg p-4 bg-card ${GROUP_COLOR[group] ?? ""}`}>
                   {/* Finding header */}
                   <div className="flex flex-wrap items-center gap-2 mb-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wide bg-blue-500/15 text-blue-300 border border-blue-500/40 px-1.5 py-0.5 rounded" title="Detected by the SonarQube baseline scanner">SonarQube</span>
                     <span className={`text-xs font-bold ${SEV_COLOR[sonar.severity] ?? "text-zinc-400"}`}>{sonar.severity}</span>
                     <span className="text-xs bg-zinc-800 px-2 py-0.5 rounded font-mono">{sonar.rule}</span>
                     <span className="text-xs text-muted-foreground">{sonar.type}</span>
@@ -581,6 +585,7 @@ export default function ComparisonPage() {
                   {/* PatchCourt adjudication details */}
                   {pcr ? (
                     <div className="mt-3 pt-2 border-t border-white/10 space-y-1.5">
+                      <span className="inline-block text-[10px] font-bold uppercase tracking-wide bg-teal-500/15 text-teal-300 border border-teal-500/40 px-1.5 py-0.5 rounded" title="Adjudicated by PatchCourt specialist agents">PatchCourt adjudication</span>
                       <div className="flex flex-wrap gap-3 text-xs">
                         <span><span className="text-muted-foreground">Priority: </span><strong>{pcr.contextual_priority || "—"}</strong></span>
                         <span><span className="text-muted-foreground">Action: </span><strong>{pcr.contextual_action || "—"}</strong></span>
@@ -629,7 +634,7 @@ export default function ComparisonPage() {
                       {row.scenario ? <p className="text-xs text-zinc-500 mt-1">Scenario: {row.scenario}</p> : null}
                     </div>
                   ) : (
-                    <p className="text-xs text-zinc-500 mt-2 italic">No PatchCourt assessment matched.</p>
+                    <p className="text-xs text-zinc-500 mt-2 italic">SonarQube finding only — not adjudicated by PatchCourt (no matching assessment).</p>
                   )}
                 </div>
               );

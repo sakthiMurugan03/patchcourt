@@ -16,6 +16,7 @@ from patchcourt.api.webhook import router as webhook_router
 from patchcourt.demo import demo_pr
 from patchcourt.graph import run_review
 from patchcourt.ingest import parse_pr_url
+from patchcourt.agents.schemas import PRContext
 from patchcourt.runtime_llm_config import get_runtime_config, update_runtime_config, get_effective_llm_settings
 from patchcourt.llm import reset_llm, LLMInvalidKey, LLMQuotaExhausted, LLMServiceBusy, LLMUnreachable
 
@@ -160,6 +161,8 @@ def _match_error(error_str: str) -> tuple[str, str] | None:
         return ("not_found", "No baseline report saved yet — run a baseline first")
     if "no benchmark report" in error_str or "benchmark report saved" in error_str:
         return ("not_found", "No benchmark report saved yet — run the benchmark first")
+    if "no head-to-head report" in error_str or "head-to-head report saved" in error_str:
+        return ("not_found", "No head-to-head report saved yet — run the head-to-head first")
     return None
 
 
@@ -226,6 +229,7 @@ app.mount(
 
 class ReviewRequest(BaseModel):
     pr_url: str = Field(..., description="GitHub PR URL, e.g. https://github.com/owner/repo/pull/123")
+    review_mode: str = Field("standard", description="quick|standard|deep|audit")
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -238,12 +242,13 @@ async def index() -> HTMLResponse:
 @app.post("/api/review")
 async def review(req: ReviewRequest) -> dict:
     try:
-        parse_pr_url(req.pr_url)
+        owner, repo, num = parse_pr_url(req.pr_url)
     except ValueError as e:
         cat, msg = friendly_error(e)
         raise FriendlyHTTPException(status_code=400, category=cat, detail=msg)
     try:
-        report = await run_review(req.pr_url)
+        pr = PRContext(owner=owner, repo=repo, pr_number=num, review_mode=(req.review_mode or "standard").lower())
+        report = await run_review(req.pr_url, pr=pr)
     except Exception as e:
         logger.exception("Review failed")
         cat, msg = friendly_error(e)
@@ -366,6 +371,28 @@ async def benchmark_run() -> dict:
 
     result = run_benchmark()
     save_benchmark(result)
+    return result
+
+
+@app.get("/api/benchmark/head-to-head/latest")
+async def benchmark_head_to_head_latest() -> dict:
+    """Most recently saved head-to-head result (instant — offline)."""
+    from patchcourt.benchmark import latest_head_to_head
+
+    result = latest_head_to_head()
+    if result is None:
+        cat, msg = friendly_error(ValueError("No head-to-head report"))
+        raise FriendlyHTTPException(status_code=404, category=cat, detail=msg)
+    return result
+
+
+@app.post("/api/benchmark/head-to-head/run")
+async def benchmark_head_to_head_run() -> dict:
+    """Score PatchCourt against SonarQube's reporting on the labeled cases."""
+    from patchcourt.benchmark import run_head_to_head, save_head_to_head
+
+    result = run_head_to_head()
+    save_head_to_head(result)
     return result
 
 

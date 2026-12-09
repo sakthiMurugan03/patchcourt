@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shutil
 import subprocess
 from collections import defaultdict
@@ -16,6 +17,28 @@ def docker_available() -> bool:
     return shutil.which("docker") is not None
 
 
+def sandbox_env(workdir: str) -> list[str]:
+    """Container env flags for a sandbox run.
+
+    Stages PatchCourt's bundled semgrep ruleset into the bind-mounted workdir
+    and points ``SEMGREP_CONFIG`` at it, so the network-isolated sandbox
+    (``--network none``) can run semgrep offline. A ``PATCHCOURT_SEMGREP_CONFIG``
+    override (e.g. a registry pack such as ``p/ci``) is passed through verbatim
+    instead of the bundled ruleset.
+    """
+    from patchcourt.config import settings
+    from patchcourt.tools.semgrep import bundled_ruleset_path, semgrep_config
+
+    config = semgrep_config()
+    bundled = bundled_ruleset_path()
+    if bundled is not None and config == str(bundled):
+        staged = os.path.join(workdir, ".patchcourt", "semgrep.yml")
+        os.makedirs(os.path.dirname(staged), exist_ok=True)
+        shutil.copyfile(bundled, staged)
+        config = f"{settings.sandbox_workspace.rstrip('/')}/.patchcourt/semgrep.yml"
+    return ["-e", f"SEMGREP_CONFIG={config}"]
+
+
 def run_tools_in_sandbox(file_contents: dict[str, str]) -> list[Finding]:
     """Materialize files, run them through the sandbox image, parse findings.json."""
     from patchcourt.config import settings
@@ -27,7 +50,6 @@ def run_tools_in_sandbox(file_contents: dict[str, str]) -> list[Finding]:
         logger.warning("docker binary not found — sandbox skipped")
         return []
 
-    import os
     import tempfile
 
     base_dir = (settings.sandbox_workdir or "").strip() or None
@@ -43,6 +65,7 @@ def run_tools_in_sandbox(file_contents: dict[str, str]) -> list[Finding]:
 
         cmd = [
             "docker", "run", "--rm",
+            *sandbox_env(workdir),
             "-v", f"{workdir}:{settings.sandbox_workspace}:rw",
             "--network", "none",
             "--memory", "512m",

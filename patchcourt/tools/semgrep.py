@@ -5,10 +5,49 @@ import asyncio
 import json
 import logging
 import os
+from pathlib import Path
 
 from patchcourt.tools.base import Finding, _binary_available, materialize
 
 logger = logging.getLogger("patchcourt.tools.semgrep")
+
+_CONFIG_ENV = "PATCHCOURT_SEMGREP_CONFIG"
+_BUNDLED_RULESET = Path(__file__).resolve().parent.parent / "rulesets" / "semgrep.yml"
+
+
+def bundled_ruleset_path() -> Path | None:
+    """Path to the ruleset shipped inside the package, or ``None`` if missing."""
+    return _BUNDLED_RULESET if _BUNDLED_RULESET.is_file() else None
+
+
+def semgrep_config() -> str:
+    """Resolve the ``--config`` target for a semgrep scan.
+
+    Precedence: ``PATCHCOURT_SEMGREP_CONFIG`` override → bundled offline ruleset
+    → ``auto``. The bundled ruleset keeps scanning network-free, which matters
+    because the sandbox runs with ``--network none``; registry packs (``p/...``)
+    and ``auto`` fetch rules over the network and will fail there.
+    """
+    override = os.getenv(_CONFIG_ENV, "").strip()
+    if override:
+        return override
+    bundled = bundled_ruleset_path()
+    if bundled is not None:
+        return str(bundled)
+    return "auto"
+
+
+def build_scan_args(target: str, config: str | None = None) -> list[str]:
+    """Build the ``semgrep scan`` argv, always passing an explicit ``--config``."""
+    return [
+        "semgrep",
+        "scan",
+        "--quiet",
+        "--json",
+        "--config",
+        config or semgrep_config(),
+        target,
+    ]
 
 
 class SemgrepAdapter:
@@ -25,7 +64,7 @@ class SemgrepAdapter:
         findings: list[Finding] = []
         with materialize(file_contents) as d:
             proc = await asyncio.create_subprocess_exec(
-                "semgrep", "scan", "--quiet", "--json", d,
+                *build_scan_args(d),
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
             )

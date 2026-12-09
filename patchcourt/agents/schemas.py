@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, TypedDict
+import operator
+from typing import Annotated, Any, TypedDict
 
 from pydantic import BaseModel, Field
 
@@ -99,6 +100,10 @@ class ReviewReport(BaseModel):
     correlations: list[CorrelationGroup] = []
     contextual_summary: dict = {}
     baseline_report: dict | None = None
+    pipeline_trace: list[dict] = []
+    run_manifest: dict = {}
+    merge_gate: dict = {}
+    remediations: list[dict] = []
 
 
 class PRContext(BaseModel):
@@ -110,13 +115,14 @@ class PRContext(BaseModel):
     diff: str = ""
     changed_files: list[Any] = []
     file_contents: dict[str, str] = {}       # head (new) version of each changed file
-    base_file_contents: dict[str, str] = {}  # base (old) version — empty for added files
+    base_file_contents: dict[str, str] = {}  # base (old) version �?" empty for added files
     patches: dict[str, str] = {}
     rag_query: str = ""
+    review_mode: str = "standard"  # quick|standard|deep|audit
 
 
 class GraphState(TypedDict, total=False):
-    """LangGraph channel state (TypedDict → one reducible channel per field)."""
+    """LangGraph channel state (TypedDict ��' one reducible channel per field)."""
 
     pr: PRContext
     rag_results: list[dict]

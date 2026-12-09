@@ -23,3 +23,19 @@ def latest_benchmark() -> dict | None:
         return None
     with open(path, encoding="utf-8") as fh:
         return json.load(fh)
+
+
+def save_head_to_head(result: dict) -> Path:
+    out_dir = _reports_dir()
+    out_dir.mkdir(exist_ok=True)
+    path = out_dir / "head-to-head-latest.json"
+    path.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    return path
+
+
+def latest_head_to_head() -> dict | None:
+    path = _reports_dir() / "head-to-head-latest.json"
+    if not path.exists():
+        return None
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)

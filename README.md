@@ -61,6 +61,9 @@ GitHub PR ──► ingest ──► RAG (Qdrant) ──► evidence engine ─�
   debate transcript, SonarQube baseline, live SonarQube, dynamic comparison, history, settings.
 - **Adjudication benchmark** — a labeled, offline harness scores finding-status accuracy,
   precision/recall/F1, and false-positive rate (`python -m patchcourt benchmark`).
+- **Head-to-head benchmark** — scores PatchCourt's adjudication against raw SonarQube
+  reporting on the same labeled cases (precision/recall/F1 delta, FPs suppressed, defects
+  missed) — `python -m patchcourt head-to-head`.
 - **LLM-agnostic** — mock / OpenAI / Claude / Gemini (free tier) / Ollama via `LLM_PROVIDER`,
   switchable at runtime from the dashboard Settings tab.
 
@@ -233,6 +236,8 @@ python -m patchcourt review <pr_url> --quiet           # machine-readable
 python -m patchcourt baseline <pr_url>                 # SonarQube-vs-PR report (writes reports/)
 python -m patchcourt benchmark                         # offline adjudication benchmark
 python -m patchcourt benchmark --quiet                 # summary only
+python -m patchcourt head-to-head                      # PatchCourt vs SonarQube on the labeled cases
+python -m patchcourt head-to-head --quiet              # summary only
 ```
 
 ### REST API
@@ -264,6 +269,8 @@ curl -X POST http://localhost:8000/api/baseline \
 | `GET /api/comparison/demo` | Static hand-authored comparison workspace (legacy) |
 | `GET /api/benchmark/latest` | Newest saved adjudication benchmark result |
 | `POST /api/benchmark/run` | Run + save the offline adjudication benchmark |
+| `GET /api/benchmark/head-to-head/latest` | Newest saved head-to-head (PatchCourt vs SonarQube) result |
+| `POST /api/benchmark/head-to-head/run` | Run + save the offline head-to-head benchmark |
 | `GET /api/sonar/health` | Is SonarQube reachable? |
 | `GET /api/sonar/quality-gate` | Quality-gate status (`?component=<key>`) |
 | `GET /api/sonar/measures` | Component metrics (`?component=<key>`) |
@@ -394,6 +401,7 @@ with no keys.
 | `LLM_MODEL` | Model name | `gpt-4o` |
 | `USE_MOCK_LLM` | Force deterministic mock | auto |
 | `PATCHCOURT_TOOLS` | Commas-separated adapters | `semgrep,bandit,gitleaks,radon` |
+| `PATCHCOURT_SEMGREP_CONFIG` | Semgrep ruleset (`p/ci`, `auto`, or path) | empty ⇒ bundled offline ruleset |
 | `USE_SYNTHETIC_TOOLS` | Add offline scanner | `false` |
 | `PATCHCOURT_DEMO` | Force demo mode | `false` |
 | `SANDBOX_ENABLED` | Run tools in Docker sandbox | `false` |
@@ -431,7 +439,7 @@ patchcourt/
 ├── demo.py        # bundled insecure demo PR
 ├── demo_comparison.py  # static hand-authored comparison workspace (legacy)
 ├── runtime_llm_config.py  # runtime LLM overrides (Settings tab)
-├── cli.py         # `python -m patchcourt review|baseline|benchmark`
+├── cli.py         # `python -m patchcourt review|baseline|benchmark|head-to-head`
 ├── llm.py         # provider dispatch (mock/openai/claude/gemini/ollama)
 └── config.py      # .env settings + tier weights
 ```

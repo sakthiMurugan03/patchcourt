@@ -1,6 +1,7 @@
 "use client";
 
 import { EvidencePanel } from "@/components/evidence-panel";
+import { AssessmentDetailsPanel } from "@/components/assessment-details";
 import { useReview } from "@/lib/review-context";
 import { EmptyState } from "@/components/empty-state";
 import { LayoutWrapper } from "@/components/layout-wrapper";
@@ -29,7 +30,12 @@ export default function EvidencePage() {
           title="Evidence Docket"
           subtitle={report?.pr_url}
         />
-        {!report ? <EmptyState message="Run a review to see the Evidence Docket" /> : <EvidencePanel claims={report.claims} />}
+        {!report ? <EmptyState message="Run a review to see the Evidence Docket" /> : (
+          <>
+            <EvidencePanel claims={report.claims} />
+            <AssessmentDetailsPanel assessments={report.finding_assessments || []} />
+          </>
+        )}
       </div>
     </LayoutWrapper>
   );

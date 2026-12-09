@@ -13,7 +13,7 @@ interface ReviewContextType {
   setPhase: (phase: "idle" | "loading" | "done" | "error") => void;
   setError: (error: string) => void;
   clearReview: () => void;
-  runReview: (prUrl: string) => Promise<void>;
+  runReview: (prUrl: string, reviewMode?: string) => Promise<void>;
   runDemo: () => Promise<void>;
   busy: boolean;
 }
@@ -32,12 +32,12 @@ export function ReviewProvider({ children }: { children: ReactNode }) {
     setError("");
   };
 
-  const runReview = async (prUrl: string) => {
+  const runReview = async (prUrl: string, reviewMode: string = "standard") => {
     setReport(null);
     setPhase("loading");
     setError("");
     try {
-      const r = await submitReview(prUrl);
+      const r = await submitReview(prUrl, reviewMode);
       setReport(r);
       setPhase("done");
       router.push("/");

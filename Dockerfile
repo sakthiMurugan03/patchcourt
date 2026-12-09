@@ -14,7 +14,7 @@ ENV PYTHONUNBUFFERED=1 \
 COPY pyproject.toml README.md ./
 COPY patchcourt ./patchcourt
 
-RUN pip install --quiet --no-cache-dir .
+RUN pip install --quiet --no-cache-dir --default-timeout=300 --retries=10 .
 
 EXPOSE 8000
 CMD ["uvicorn", "patchcourt.api.app:app", "--host", "0.0.0.0", "--port", "8000"]

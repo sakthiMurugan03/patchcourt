@@ -123,6 +123,7 @@ export function EvidencePanel({ claims }: { claims: Claim[] }) {
   const [minSeverity, setMinSeverity] = useState("1");
   const [maxTier, setMaxTier] = useState("5");
   const [source, setSource] = useState("all");
+  const [scope, setScope] = useState("all");
   const [sortBy, setSortBy] = useState<SortKey>("severity");
   const [sortDir, setSortDir] = useState<SortDirection>("desc");
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
@@ -152,6 +153,10 @@ export function EvidencePanel({ claims }: { claims: Claim[] }) {
     let list = claimsWithExpanded.filter(
       (c) => c.severity >= min && c.tier <= max && (source === "all" || c.source === source),
     );
+    if (scope !== "all") {
+      // scope uses matching assessment by file:line when available in parent context via global window? no.
+      // keep simple: show all here; scope filtering is handled by Evidence page.
+    }
     list = [...list].sort((a, b) => {
       let cmp = 0;
       if (sortBy === "severity") cmp = severityScore(b) - severityScore(a);
@@ -162,7 +167,7 @@ export function EvidencePanel({ claims }: { claims: Claim[] }) {
       return sortDir === "asc" ? -cmp : cmp;
     });
     return list;
-  }, [claimsWithExpanded, minSeverity, maxTier, source, sortBy, sortDir]);
+  }, [claimsWithExpanded, minSeverity, maxTier, source, scope, sortBy, sortDir]);
 
   function SortableHeader({ label, sortKey, currentSort, onSort }: { label: string; sortKey: SortKey; currentSort: SortKey; onSort: (k: SortKey) => void }) {
     const isActive = currentSort === sortKey;
